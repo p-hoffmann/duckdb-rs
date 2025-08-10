@@ -132,7 +132,7 @@ pub const duckdb_error_type_DUCKDB_ERROR_MISSING_EXTENSION: duckdb_error_type = 
 pub const duckdb_error_type_DUCKDB_ERROR_AUTOLOAD: duckdb_error_type = 40;
 pub const duckdb_error_type_DUCKDB_ERROR_SEQUENCE: duckdb_error_type = 41;
 pub const duckdb_error_type_DUCKDB_INVALID_CONFIGURATION: duckdb_error_type = 42;
-#[doc = "! An enum over DuckDB's different result types."]
+#[doc = "! An enum over DuckDB's different error types."]
 pub type duckdb_error_type = ::std::os::raw::c_uint;
 pub const duckdb_cast_mode_DUCKDB_CAST_NORMAL: duckdb_cast_mode = 0;
 pub const duckdb_cast_mode_DUCKDB_CAST_TRY: duckdb_cast_mode = 1;
@@ -140,9 +140,11 @@ pub const duckdb_cast_mode_DUCKDB_CAST_TRY: duckdb_cast_mode = 1;
 pub type duckdb_cast_mode = ::std::os::raw::c_uint;
 #[doc = "! DuckDB's index type."]
 pub type idx_t = u64;
+#[doc = "! Type used for the selection vector"]
+pub type sel_t = u32;
 #[doc = "! The callback that will be called to destroy data, e.g.,\n! bind data (if any), init data (if any), extra data for replacement scans (if any)"]
 pub type duckdb_delete_callback_t = ::std::option::Option<unsafe extern "C" fn(data: *mut ::std::os::raw::c_void)>;
-#[doc = "! Used for threading, contains a task state. Must be destroyed with `duckdb_destroy_state`."]
+#[doc = "! Used for threading, contains a task state. Must be destroyed with `duckdb_destroy_task_state`."]
 pub type duckdb_task_state = *mut ::std::os::raw::c_void;
 #[doc = "! Days are stored as days since 1970-01-01\n! Use the duckdb_from_date/duckdb_to_date function to extract individual information"]
 #[repr(C)]
@@ -299,6 +301,14 @@ pub struct _duckdb_vector {
 }
 #[doc = "! A vector to a specified column in a data chunk. Lives as long as the\n! data chunk lives, i.e., must not be destroyed."]
 pub type duckdb_vector = *mut _duckdb_vector;
+#[doc = "! A selection vector is a possibly duplicative vector of indices, which refer to values in a vector.\n! The resulting vector is make up of the values at each index in the selection vector."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_selection_vector {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = "! A selection vector is a possibly duplicative vector of indices, which refer to values in a vector.\n! The resulting vector is make up of the values at each index in the selection vector."]
+pub type duckdb_selection_vector = *mut _duckdb_selection_vector;
 #[doc = "! Strings are composed of a char pointer and a size. You must free string.data\n! with `duckdb_free`."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -363,6 +373,14 @@ pub struct _duckdb_connection {
 }
 #[doc = "! A connection to a duckdb database. Must be closed with `duckdb_disconnect`."]
 pub type duckdb_connection = *mut _duckdb_connection;
+#[doc = "! A client context of a duckdb connection. Must be destroyed with `duckdb_destroy_context`."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_client_context {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = "! A client context of a duckdb connection. Must be destroyed with `duckdb_destroy_context`."]
+pub type duckdb_client_context = *mut _duckdb_client_context;
 #[doc = "! A prepared statement is a parameterized query that allows you to bind parameters to it.\n! Must be destroyed with `duckdb_destroy_prepare`."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -459,14 +477,22 @@ pub struct _duckdb_extension_info {
 }
 #[doc = "! Holds state during the C API extension intialization process"]
 pub type duckdb_extension_info = *mut _duckdb_extension_info;
-#[doc = "! Additional function info. When setting this info, it is necessary to pass a destroy-callback function."]
+#[doc = "! Additional function info.\n! When setting this info, it is necessary to pass a destroy-callback function."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_function_info {
     pub internal_ptr: *mut ::std::os::raw::c_void,
 }
-#[doc = "! Additional function info. When setting this info, it is necessary to pass a destroy-callback function."]
+#[doc = "! Additional function info.\n! When setting this info, it is necessary to pass a destroy-callback function."]
 pub type duckdb_function_info = *mut _duckdb_function_info;
+#[doc = "! The bind info of a function.\n! When setting this info, it is necessary to pass a destroy-callback function."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_bind_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = "! The bind info of a function.\n! When setting this info, it is necessary to pass a destroy-callback function."]
+pub type duckdb_bind_info = *mut _duckdb_bind_info;
 #[doc = "! A scalar function. Must be destroyed with `duckdb_destroy_scalar_function`."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -483,6 +509,8 @@ pub struct _duckdb_scalar_function_set {
 }
 #[doc = "! A scalar function set. Must be destroyed with `duckdb_destroy_scalar_function_set`."]
 pub type duckdb_scalar_function_set = *mut _duckdb_scalar_function_set;
+#[doc = "! The bind function of the scalar function."]
+pub type duckdb_scalar_function_bind_t = ::std::option::Option<unsafe extern "C" fn(info: duckdb_bind_info)>;
 #[doc = "! The main function of the scalar function."]
 pub type duckdb_scalar_function_t = ::std::option::Option<
     unsafe extern "C" fn(info: duckdb_function_info, input: duckdb_data_chunk, output: duckdb_vector),
@@ -550,14 +578,6 @@ pub struct _duckdb_table_function {
 }
 #[doc = "! A table function. Must be destroyed with `duckdb_destroy_table_function`."]
 pub type duckdb_table_function = *mut _duckdb_table_function;
-#[doc = "! The bind info of the function. When setting this info, it is necessary to pass a destroy-callback function."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = "! The bind info of the function. When setting this info, it is necessary to pass a destroy-callback function."]
-pub type duckdb_bind_info = *mut _duckdb_bind_info;
 #[doc = "! Additional function init info. When setting this info, it is necessary to pass a destroy-callback function."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -1693,6 +1713,63 @@ pub struct duckdb_ext_api_v1 {
             row: idx_t,
         ) -> duckdb_state,
     >,
+    pub duckdb_client_context_get_connection_id:
+        ::std::option::Option<unsafe extern "C" fn(context: duckdb_client_context) -> idx_t>,
+    pub duckdb_destroy_client_context: ::std::option::Option<unsafe extern "C" fn(context: *mut duckdb_client_context)>,
+    pub duckdb_connection_get_client_context: ::std::option::Option<
+        unsafe extern "C" fn(connection: duckdb_connection, out_context: *mut duckdb_client_context),
+    >,
+    pub duckdb_get_table_names: ::std::option::Option<
+        unsafe extern "C" fn(
+            connection: duckdb_connection,
+            query: *const ::std::os::raw::c_char,
+            qualified: bool,
+        ) -> duckdb_value,
+    >,
+    pub duckdb_scalar_function_set_bind: ::std::option::Option<
+        unsafe extern "C" fn(scalar_function: duckdb_scalar_function, bind: duckdb_scalar_function_bind_t),
+    >,
+    pub duckdb_scalar_function_bind_set_error:
+        ::std::option::Option<unsafe extern "C" fn(info: duckdb_bind_info, error: *const ::std::os::raw::c_char)>,
+    pub duckdb_scalar_function_get_client_context:
+        ::std::option::Option<unsafe extern "C" fn(info: duckdb_bind_info, out_context: *mut duckdb_client_context)>,
+    pub duckdb_scalar_function_set_bind_data: ::std::option::Option<
+        unsafe extern "C" fn(
+            info: duckdb_bind_info,
+            bind_data: *mut ::std::os::raw::c_void,
+            destroy: duckdb_delete_callback_t,
+        ),
+    >,
+    pub duckdb_scalar_function_get_bind_data:
+        ::std::option::Option<unsafe extern "C" fn(info: duckdb_function_info) -> *mut ::std::os::raw::c_void>,
+    pub duckdb_value_to_string:
+        ::std::option::Option<unsafe extern "C" fn(value: duckdb_value) -> *mut ::std::os::raw::c_char>,
+    pub duckdb_create_map_value: ::std::option::Option<
+        unsafe extern "C" fn(
+            map_type: duckdb_logical_type,
+            keys: *mut duckdb_value,
+            values: *mut duckdb_value,
+            entry_count: idx_t,
+        ) -> duckdb_value,
+    >,
+    pub duckdb_create_union_value: ::std::option::Option<
+        unsafe extern "C" fn(union_type: duckdb_logical_type, tag_index: idx_t, value: duckdb_value) -> duckdb_value,
+    >,
+    pub duckdb_create_vector:
+        ::std::option::Option<unsafe extern "C" fn(type_: duckdb_logical_type, capacity: idx_t) -> duckdb_vector>,
+    pub duckdb_destroy_vector: ::std::option::Option<unsafe extern "C" fn(vector: *mut duckdb_vector)>,
+    pub duckdb_slice_vector: ::std::option::Option<
+        unsafe extern "C" fn(vector: duckdb_vector, selection: duckdb_selection_vector, len: idx_t),
+    >,
+    pub duckdb_vector_reference_value:
+        ::std::option::Option<unsafe extern "C" fn(vector: duckdb_vector, value: duckdb_value)>,
+    pub duckdb_vector_reference_vector:
+        ::std::option::Option<unsafe extern "C" fn(to_vector: duckdb_vector, from_vector: duckdb_vector)>,
+    pub duckdb_create_selection_vector:
+        ::std::option::Option<unsafe extern "C" fn(size: idx_t) -> duckdb_selection_vector>,
+    pub duckdb_destroy_selection_vector: ::std::option::Option<unsafe extern "C" fn(vector: duckdb_selection_vector)>,
+    pub duckdb_selection_vector_get_data_ptr:
+        ::std::option::Option<unsafe extern "C" fn(vector: duckdb_selection_vector) -> *mut sel_t>,
 }
 static __DUCKDB_OPEN: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
     ::std::ptr::null_mut(),
@@ -8800,6 +8877,370 @@ pub unsafe fn duckdb_append_default_to_chunk(
     (fun)(appender, chunk, col, row)
 }
 
+static __DUCKDB_CLIENT_CONTEXT_GET_CONNECTION_ID: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_client_context_get_connection_id(
+    context: duckdb_client_context,
+) -> idx_t {
+    let function_ptr = __DUCKDB_CLIENT_CONTEXT_GET_CONNECTION_ID
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(context: duckdb_client_context) -> idx_t = ::std::mem::transmute(
+        function_ptr,
+    );
+    (fun)(context)
+}
+
+static __DUCKDB_DESTROY_CLIENT_CONTEXT: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_destroy_client_context(context: *mut duckdb_client_context) {
+    let function_ptr = __DUCKDB_DESTROY_CLIENT_CONTEXT
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(context: *mut duckdb_client_context) = ::std::mem::transmute(
+        function_ptr,
+    );
+    (fun)(context)
+}
+
+static __DUCKDB_CONNECTION_GET_CLIENT_CONTEXT: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_connection_get_client_context(
+    connection: duckdb_connection,
+    out_context: *mut duckdb_client_context,
+) {
+    let function_ptr = __DUCKDB_CONNECTION_GET_CLIENT_CONTEXT
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        connection: duckdb_connection,
+        out_context: *mut duckdb_client_context,
+    ) = ::std::mem::transmute(function_ptr);
+    (fun)(connection, out_context)
+}
+
+static __DUCKDB_GET_TABLE_NAMES: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_get_table_names(
+    connection: duckdb_connection,
+    query: *const ::std::os::raw::c_char,
+    qualified: bool,
+) -> duckdb_value {
+    let function_ptr = __DUCKDB_GET_TABLE_NAMES
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        connection: duckdb_connection,
+        query: *const ::std::os::raw::c_char,
+        qualified: bool,
+    ) -> duckdb_value = ::std::mem::transmute(function_ptr);
+    (fun)(connection, query, qualified)
+}
+
+static __DUCKDB_SCALAR_FUNCTION_SET_BIND: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_scalar_function_set_bind(
+    scalar_function: duckdb_scalar_function,
+    bind: duckdb_scalar_function_bind_t,
+) {
+    let function_ptr = __DUCKDB_SCALAR_FUNCTION_SET_BIND
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        scalar_function: duckdb_scalar_function,
+        bind: duckdb_scalar_function_bind_t,
+    ) = ::std::mem::transmute(function_ptr);
+    (fun)(scalar_function, bind)
+}
+
+static __DUCKDB_SCALAR_FUNCTION_BIND_SET_ERROR: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_scalar_function_bind_set_error(
+    info: duckdb_bind_info,
+    error: *const ::std::os::raw::c_char,
+) {
+    let function_ptr = __DUCKDB_SCALAR_FUNCTION_BIND_SET_ERROR
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        info: duckdb_bind_info,
+        error: *const ::std::os::raw::c_char,
+    ) = ::std::mem::transmute(function_ptr);
+    (fun)(info, error)
+}
+
+static __DUCKDB_SCALAR_FUNCTION_GET_CLIENT_CONTEXT: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_scalar_function_get_client_context(
+    info: duckdb_bind_info,
+    out_context: *mut duckdb_client_context,
+) {
+    let function_ptr = __DUCKDB_SCALAR_FUNCTION_GET_CLIENT_CONTEXT
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        info: duckdb_bind_info,
+        out_context: *mut duckdb_client_context,
+    ) = ::std::mem::transmute(function_ptr);
+    (fun)(info, out_context)
+}
+
+static __DUCKDB_SCALAR_FUNCTION_SET_BIND_DATA: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_scalar_function_set_bind_data(
+    info: duckdb_bind_info,
+    bind_data: *mut ::std::os::raw::c_void,
+    destroy: duckdb_delete_callback_t,
+) {
+    let function_ptr = __DUCKDB_SCALAR_FUNCTION_SET_BIND_DATA
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        info: duckdb_bind_info,
+        bind_data: *mut ::std::os::raw::c_void,
+        destroy: duckdb_delete_callback_t,
+    ) = ::std::mem::transmute(function_ptr);
+    (fun)(info, bind_data, destroy)
+}
+
+static __DUCKDB_SCALAR_FUNCTION_GET_BIND_DATA: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_scalar_function_get_bind_data(
+    info: duckdb_function_info,
+) -> *mut ::std::os::raw::c_void {
+    let function_ptr = __DUCKDB_SCALAR_FUNCTION_GET_BIND_DATA
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        info: duckdb_function_info,
+    ) -> *mut ::std::os::raw::c_void = ::std::mem::transmute(function_ptr);
+    (fun)(info)
+}
+
+static __DUCKDB_VALUE_TO_STRING: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_value_to_string(
+    value: duckdb_value,
+) -> *mut ::std::os::raw::c_char {
+    let function_ptr = __DUCKDB_VALUE_TO_STRING
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(value: duckdb_value) -> *mut ::std::os::raw::c_char = ::std::mem::transmute(
+        function_ptr,
+    );
+    (fun)(value)
+}
+
+static __DUCKDB_CREATE_MAP_VALUE: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_create_map_value(
+    map_type: duckdb_logical_type,
+    keys: *mut duckdb_value,
+    values: *mut duckdb_value,
+    entry_count: idx_t,
+) -> duckdb_value {
+    let function_ptr = __DUCKDB_CREATE_MAP_VALUE
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        map_type: duckdb_logical_type,
+        keys: *mut duckdb_value,
+        values: *mut duckdb_value,
+        entry_count: idx_t,
+    ) -> duckdb_value = ::std::mem::transmute(function_ptr);
+    (fun)(map_type, keys, values, entry_count)
+}
+
+static __DUCKDB_CREATE_UNION_VALUE: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_create_union_value(
+    union_type: duckdb_logical_type,
+    tag_index: idx_t,
+    value: duckdb_value,
+) -> duckdb_value {
+    let function_ptr = __DUCKDB_CREATE_UNION_VALUE
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        union_type: duckdb_logical_type,
+        tag_index: idx_t,
+        value: duckdb_value,
+    ) -> duckdb_value = ::std::mem::transmute(function_ptr);
+    (fun)(union_type, tag_index, value)
+}
+
+static __DUCKDB_CREATE_VECTOR: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_create_vector(
+    type_: duckdb_logical_type,
+    capacity: idx_t,
+) -> duckdb_vector {
+    let function_ptr = __DUCKDB_CREATE_VECTOR
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        type_: duckdb_logical_type,
+        capacity: idx_t,
+    ) -> duckdb_vector = ::std::mem::transmute(function_ptr);
+    (fun)(type_, capacity)
+}
+
+static __DUCKDB_DESTROY_VECTOR: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_destroy_vector(vector: *mut duckdb_vector) {
+    let function_ptr = __DUCKDB_DESTROY_VECTOR
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(vector: *mut duckdb_vector) = ::std::mem::transmute(
+        function_ptr,
+    );
+    (fun)(vector)
+}
+
+static __DUCKDB_SLICE_VECTOR: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_slice_vector(
+    vector: duckdb_vector,
+    selection: duckdb_selection_vector,
+    len: idx_t,
+) {
+    let function_ptr = __DUCKDB_SLICE_VECTOR
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        vector: duckdb_vector,
+        selection: duckdb_selection_vector,
+        len: idx_t,
+    ) = ::std::mem::transmute(function_ptr);
+    (fun)(vector, selection, len)
+}
+
+static __DUCKDB_VECTOR_REFERENCE_VALUE: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_vector_reference_value(vector: duckdb_vector, value: duckdb_value) {
+    let function_ptr = __DUCKDB_VECTOR_REFERENCE_VALUE
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(vector: duckdb_vector, value: duckdb_value) = ::std::mem::transmute(
+        function_ptr,
+    );
+    (fun)(vector, value)
+}
+
+static __DUCKDB_VECTOR_REFERENCE_VECTOR: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_vector_reference_vector(
+    to_vector: duckdb_vector,
+    from_vector: duckdb_vector,
+) {
+    let function_ptr = __DUCKDB_VECTOR_REFERENCE_VECTOR
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        to_vector: duckdb_vector,
+        from_vector: duckdb_vector,
+    ) = ::std::mem::transmute(function_ptr);
+    (fun)(to_vector, from_vector)
+}
+
+static __DUCKDB_CREATE_SELECTION_VECTOR: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_create_selection_vector(size: idx_t) -> duckdb_selection_vector {
+    let function_ptr = __DUCKDB_CREATE_SELECTION_VECTOR
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(size: idx_t) -> duckdb_selection_vector = ::std::mem::transmute(
+        function_ptr,
+    );
+    (fun)(size)
+}
+
+static __DUCKDB_DESTROY_SELECTION_VECTOR: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_destroy_selection_vector(vector: duckdb_selection_vector) {
+    let function_ptr = __DUCKDB_DESTROY_SELECTION_VECTOR
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(vector: duckdb_selection_vector) = ::std::mem::transmute(
+        function_ptr,
+    );
+    (fun)(vector)
+}
+
+static __DUCKDB_SELECTION_VECTOR_GET_DATA_PTR: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe fn duckdb_selection_vector_get_data_ptr(
+    vector: duckdb_selection_vector,
+) -> *mut sel_t {
+    let function_ptr = __DUCKDB_SELECTION_VECTOR_GET_DATA_PTR
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(vector: duckdb_selection_vector) -> *mut sel_t = ::std::mem::transmute(
+        function_ptr,
+    );
+    (fun)(vector)
+}
+
 /// Like DUCKDB_EXTENSION_API_INIT macro
 pub unsafe fn duckdb_rs_extension_api_init(
     info: duckdb_extension_info,
@@ -10442,6 +10883,86 @@ pub unsafe fn duckdb_rs_extension_api_init(
     }
     if let Some(fun) = (*p_api).duckdb_append_default_to_chunk {
         __DUCKDB_APPEND_DEFAULT_TO_CHUNK
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_client_context_get_connection_id {
+        __DUCKDB_CLIENT_CONTEXT_GET_CONNECTION_ID
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_destroy_client_context {
+        __DUCKDB_DESTROY_CLIENT_CONTEXT
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_connection_get_client_context {
+        __DUCKDB_CONNECTION_GET_CLIENT_CONTEXT
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_get_table_names {
+        __DUCKDB_GET_TABLE_NAMES
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_scalar_function_set_bind {
+        __DUCKDB_SCALAR_FUNCTION_SET_BIND
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_scalar_function_bind_set_error {
+        __DUCKDB_SCALAR_FUNCTION_BIND_SET_ERROR
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_scalar_function_get_client_context {
+        __DUCKDB_SCALAR_FUNCTION_GET_CLIENT_CONTEXT
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_scalar_function_set_bind_data {
+        __DUCKDB_SCALAR_FUNCTION_SET_BIND_DATA
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_scalar_function_get_bind_data {
+        __DUCKDB_SCALAR_FUNCTION_GET_BIND_DATA
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_value_to_string {
+        __DUCKDB_VALUE_TO_STRING
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_create_map_value {
+        __DUCKDB_CREATE_MAP_VALUE
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_create_union_value {
+        __DUCKDB_CREATE_UNION_VALUE
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_create_vector {
+        __DUCKDB_CREATE_VECTOR
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_destroy_vector {
+        __DUCKDB_DESTROY_VECTOR
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_slice_vector {
+        __DUCKDB_SLICE_VECTOR
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_vector_reference_value {
+        __DUCKDB_VECTOR_REFERENCE_VALUE
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_vector_reference_vector {
+        __DUCKDB_VECTOR_REFERENCE_VECTOR
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_create_selection_vector {
+        __DUCKDB_CREATE_SELECTION_VECTOR
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_destroy_selection_vector {
+        __DUCKDB_DESTROY_SELECTION_VECTOR
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_selection_vector_get_data_ptr {
+        __DUCKDB_SELECTION_VECTOR_GET_DATA_PTR
             .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
     }
     Ok(true)
